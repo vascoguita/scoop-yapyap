@@ -1,0 +1,140 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  format:
+    name: Format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec prettier --check .
+
+  renovate:
+    name: Renovate config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # YapYap's Renovate workflow reports a broken config only once it runs;
+      # this catches it here, with the same Renovate.
+      - name: Validate .github/renovate.json
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo
+          ghcr.io/renovatebot/renovate:44.206.2
+          renovate-config-validator --strict --no-global .github/renovate.json
+
+  test:
+    name: Scoop's bucket tests (${{ matrix.shell }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Scoop runs in both Windows PowerShell and PowerShell 7.
+        shell: [powershell, pwsh]
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      # Side by side, so Scoop's file checks look at this repository only.
+      # The tests check the manifests a change touches, which takes the
+      # commit before it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          path: bucket-repo
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: ScoopInstaller/Scoop
+          ref: v0.6.0
+          path: scoop-core
+      - uses: potatoqualitee/psmodulecache@6ddbb51013cf9f558d8c6346aba1b82e4fd1d969 # v6.4
+        with:
+          modules-to-cache: BuildHelpers:2.0.16, Pester:6.3.0
+          shell: ${{ matrix.shell }}
+      - name: Run them
+        run: |
+          $env:SCOOP_HOME = Convert-Path .\scoop-core
+          $config = New-PesterConfiguration
+          $config.Run.Path = '.\bucket-repo'
+          $config.Run.Exit = $true
+          $config.Output.Verbosity = 'Detailed'
+          Invoke-Pester -Configuration $config
+
+  install:
+    name: Install ${{ matrix.app }} (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [yapyap, yapyap-beta]
+        # Each runner installs its own architecture's build, so both
+        # checksums are tested.
+        runner: [windows-latest, windows-11-arm]
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Scoop's own installer, pinned by commit. Runners run as an
+      # administrator, which it refuses without -RunAsAdmin.
+      - name: Install Scoop
+        run: |
+          Invoke-RestMethod https://raw.githubusercontent.com/ScoopInstaller/Install/e983215f03f87e63e341337fe106fb5fc9c35bd1/install.ps1 -OutFile "$env:RUNNER_TEMP\install.ps1"
+          & "$env:RUNNER_TEMP\install.ps1" -RunAsAdmin
+          "$env:USERPROFILE\scoop\shims" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+      # Installing checks the download against the manifest's SHA-256.
+      - name: Install
+        env:
+          APP: ${{ matrix.app }}
+        run: |
+          scoop install ".\bucket\$env:APP.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $exe = "$env:USERPROFILE\scoop\apps\$env:APP\current\YapYap.exe"
+          if (-not (Test-Path $exe)) { throw "$exe is missing" }
+          $shortcut = (Get-Content ".\bucket\$env:APP.json" | ConvertFrom-Json).shortcuts[0][1]
+          $link = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Scoop Apps\$shortcut.lnk"
+          if (-not (Test-Path $link)) { throw "$link is missing" }
+      - name: Uninstall
+        env:
+          APP: ${{ matrix.app }}
+        run: |
+          scoop uninstall $env:APP
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (Test-Path "$env:USERPROFILE\scoop\apps\$env:APP") { throw "$env:APP is still installed" }
+
+  result:
+    name: CI result
+    needs: [format, renovate, test, install]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check every job passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$NEEDS" | jq -e 'all(.[]; .result == "success")' > /dev/null

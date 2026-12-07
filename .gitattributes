@@ -1,0 +1,3 @@
+# Scoop's bucket tests want CRLF in the working tree, as Scoop's own buckets
+# have; Git still stores LF.
+* text=auto eol=crlf

@@ -1,0 +1,100 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Weekly updates for every pinned version, as in YapYap (its ADR 0020). YapYap's Renovate workflow runs daily, so open pull requests are rebased and merged in between. The manifests follow YapYap's releases instead.",
+  "timezone": "UTC",
+  "schedule": ["* * * * 1"],
+  "minimumReleaseAge": "3 days",
+  "semanticCommits": "enabled",
+  "rangeStrategy": "bump",
+  "automergeStrategy": "merge-commit",
+  "ignorePaths": ["bucket/**"],
+  "packageRules": [
+    {
+      "matchManagers": ["npm"],
+      "semanticCommitType": "build"
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "semanticCommitType": "ci"
+    },
+    {
+      "matchManagers": ["npm", "github-actions"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "minor, patch and digest updates",
+      "automerge": true
+    },
+    {
+      "description": "The engines field follows .nvmrc through the Node.js custom manager below.",
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["engines"],
+      "matchPackageNames": ["node"],
+      "enabled": false
+    },
+    {
+      "matchDepNames": ["node"],
+      "matchManagers": ["nvm", "custom.regex"],
+      "semanticCommitType": "build",
+      "groupName": "Node.js LTS"
+    },
+    {
+      "description": "Renovate itself, which YapYap's workflow runs and CI validates this file with.",
+      "matchPackageNames": ["ghcr.io/renovatebot/renovate"],
+      "semanticCommitType": "ci",
+      "groupName": "Renovate"
+    },
+    {
+      "description": "Scoop, its installer and the PowerShell modules its bucket tests run on.",
+      "matchDepNames": ["ScoopInstaller/Scoop", "ScoopInstaller/Install", "BuildHelpers", "Pester"],
+      "semanticCommitType": "ci"
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The oldest Node.js the formatting check accepts, kept equal to .nvmrc.",
+      "managerFilePatterns": ["/^package\\.json$/"],
+      "matchStrings": ["\"node\":\\s*\">=(?<currentValue>[^\"]+)\""],
+      "depNameTemplate": "node",
+      "datasourceTemplate": "node-version",
+      "versioningTemplate": "node"
+    },
+    {
+      "customType": "regex",
+      "description": "The Renovate image CI validates this file with.",
+      "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/"],
+      "matchStrings": ["ghcr\\.io/renovatebot/renovate:(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
+      "depNameTemplate": "ghcr.io/renovatebot/renovate",
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "The Scoop release whose bucket tests CI runs.",
+      "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/"],
+      "matchStrings": [
+        "repository: ScoopInstaller/Scoop\\s+ref: (?<currentValue>v\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "ScoopInstaller/Scoop",
+      "datasourceTemplate": "github-tags"
+    },
+    {
+      "customType": "regex",
+      "description": "Scoop's installer, pinned by commit.",
+      "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/"],
+      "matchStrings": [
+        "raw\\.githubusercontent\\.com/ScoopInstaller/Install/(?<currentDigest>[0-9a-f]{40})/"
+      ],
+      "depNameTemplate": "ScoopInstaller/Install",
+      "packageNameTemplate": "https://github.com/ScoopInstaller/Install",
+      "currentValueTemplate": "master",
+      "datasourceTemplate": "git-refs"
+    },
+    {
+      "customType": "regex",
+      "description": "The PowerShell modules Scoop's bucket tests run on, from the PowerShell Gallery.",
+      "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/"],
+      "matchStrings": ["(?<depName>BuildHelpers|Pester):(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
+      "datasourceTemplate": "nuget",
+      "registryUrlTemplate": "https://www.powershellgallery.com/api/v2/"
+    }
+  ]
+}
