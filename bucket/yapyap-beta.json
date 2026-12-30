@@ -1,16 +1,16 @@
 {
-    "version": "1.1.0-beta.1",
+    "version": "1.1.0-beta.2",
     "description": "Unofficial WhatsApp desktop app with an AI writing assistant: betas, then each release",
     "homepage": "https://yapyap.guita.org/",
     "license": "MIT",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/vascoguita/yapyap/releases/download/v1.1.0-beta.1/YapYap-1.1.0-beta.1-win-x64-portable.exe#/YapYap.exe",
-            "hash": "b132b8382b82186cabefbe8415e689b2d56ce0ccdae15bef260d77aed9872eb0"
+            "url": "https://github.com/vascoguita/yapyap/releases/download/v1.1.0-beta.2/YapYap-1.1.0-beta.2-win-x64-portable.exe#/YapYap.exe",
+            "hash": "a1d1792ba2f64608e82e21280ab69428826b73956cb65e0936f73773cf37b38a"
         },
         "arm64": {
-            "url": "https://github.com/vascoguita/yapyap/releases/download/v1.1.0-beta.1/YapYap-1.1.0-beta.1-win-arm64-portable.exe#/YapYap.exe",
-            "hash": "72e6a2d1f2fc96c8f1ddf040d65b24d5a388435d20e5c6fed88c113c5bff23d6"
+            "url": "https://github.com/vascoguita/yapyap/releases/download/v1.1.0-beta.2/YapYap-1.1.0-beta.2-win-arm64-portable.exe#/YapYap.exe",
+            "hash": "e4c5b8297e6f970d7d468384e23234185ad495ed23f385d11161b9b304a49206"
         }
     },
     "shortcuts": [
